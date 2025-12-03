@@ -103,7 +103,7 @@ struct HTMLPreviewWebView: NSViewRepresentable {
 
 struct ContentView: View {
     // Gotenberg endpoint (Synology)
-    private let gotenbergURL = URL(string: "http://192.168.50.12:3000/forms/chromium/convert/html")!
+    private let gotenbergURL = URL(string: "http://localhost:3000/forms/chromium/convert/html")!
     
     @StateObject private var aceController = AceController()
     
