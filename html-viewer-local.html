@@ -41,6 +41,13 @@
         tabSize: 2,
         showPrintMargin: false
       });
+
+      window.showFind = function () {
+        ace.config.loadModule("ace/ext/searchbox", function () {
+          editor.execCommand("find");
+        });
+      };
+
         // Notify Swift on each change
         editor.session.on('change', function () {
           if (window.webkit &&
