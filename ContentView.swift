@@ -7,6 +7,16 @@ import UniformTypeIdentifiers
 
 final class AceController: ObservableObject {
     weak var webView: WKWebView?
+
+    func showFind() {
+        guard let webView = webView else { return }
+
+        webView.evaluateJavaScript("window.showFind ? window.showFind() : false") { _, error in
+            if let error = error {
+                print("Ace showFind error: \(error)")
+            }
+        }
+    }
     
     /// Set the HTML content in the Ace editor (optionally beautified).
     func setHTML(_ html: String, beautify: Bool = true) {
@@ -107,11 +117,18 @@ struct ContentView: View {
     
     @StateObject private var aceController = AceController()
     
+    @AppStorage(EditorStorage.lastHTMLKey) private var persistedHTML: String = SampleHTML.default
     @State private var currentHTML: String = SampleHTML.default
     @State private var isConverting = false
     @State private var statusMessage: String = "Edit HTML on the left, update preview on the right, then export to PDF."
     @State private var lastPDFURL: URL?
     @State private var livePreviewTimer: Timer?
+
+    init() {
+        let savedHTML = UserDefaults.standard.string(forKey: EditorStorage.lastHTMLKey) ?? SampleHTML.default
+        _persistedHTML = AppStorage(wrappedValue: savedHTML, EditorStorage.lastHTMLKey)
+        _currentHTML = State(initialValue: savedHTML)
+    }
     
     var body: some View {
         ZStack {
@@ -199,7 +216,9 @@ struct ContentView: View {
         }
         .frame(minWidth: 1200, minHeight: 750)
         .onAppear {
-            // Load initial sample into Ace editor once WebView is ready.
+            currentHTML = persistedHTML
+
+            // Load saved HTML into Ace editor once WebView is ready.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 aceController.setHTML(currentHTML, beautify: true)
             }
@@ -210,6 +229,7 @@ struct ContentView: View {
                 aceController.getHTML { html in
                     DispatchQueue.main.async {
                         let trimmed = html.trimmingCharacters(in: .whitespacesAndNewlines)
+                        persistEditorHTML(html)
                         if !trimmed.isEmpty {
                             currentHTML = html
                         }
@@ -220,6 +240,9 @@ struct ContentView: View {
         .onDisappear {
             livePreviewTimer?.invalidate()
             livePreviewTimer = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showEditorFind)) { _ in
+            aceController.showFind()
         }
     }
     
@@ -246,6 +269,7 @@ struct ContentView: View {
             Button {
                 currentHTML = SampleHTML.default
                 aceController.setHTML(currentHTML, beautify: true)
+                persistEditorHTML(currentHTML)
                 statusMessage = "Loaded sample HTML"
             } label: {
                 Label("Sample", systemImage: "doc.text.magnifyingglass")
@@ -254,6 +278,7 @@ struct ContentView: View {
             Button(role: .destructive) {
                 currentHTML = ""
                 aceController.setHTML("", beautify: false)
+                persistEditorHTML(currentHTML)
                 statusMessage = "Editor cleared"
             } label: {
                 Label("Clear", systemImage: "trash")
@@ -334,6 +359,11 @@ struct ContentView: View {
         .padding(.leading, 2)
     }
     
+
+    private func persistEditorHTML(_ html: String) {
+        persistedHTML = html
+    }
+
     // MARK: - File operations
     
     private func openHTMLFile() {
@@ -351,6 +381,7 @@ struct ContentView: View {
                 if let text = String(data: data, encoding: .utf8) {
                     currentHTML = text
                     aceController.setHTML(text, beautify: true)
+                    persistEditorHTML(text)
                     statusMessage = "Loaded \(url.lastPathComponent)"
                 } else {
                     statusMessage = "❌ Could not decode \(url.lastPathComponent) as UTF-8."
@@ -385,7 +416,9 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 let trimmed = html.trimmingCharacters(in: .whitespacesAndNewlines)
                 self.currentHTML = trimmed.isEmpty ? self.currentHTML : html
-                completion(html.isEmpty ? self.currentHTML : html)
+                let latestHTML = html.isEmpty ? self.currentHTML : html
+                self.persistEditorHTML(latestHTML)
+                completion(latestHTML)
             }
         }
     }
@@ -485,6 +518,16 @@ struct ContentView: View {
         let trimmed = replaced.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Document" : trimmed
     }
+}
+
+// MARK: - Persistence
+
+enum EditorStorage {
+    static let lastHTMLKey = "lastHTMLInEditor"
+}
+
+extension Notification.Name {
+    static let showEditorFind = Notification.Name("showEditorFind")
 }
 
 // MARK: - Sample HTML
